@@ -1,0 +1,14 @@
+.DS_Store
+build/
+screenshots/
+*.log
+*.zip
+*.dmg
+*.p12
+*.pem
+*.key
+.env
+.env.*
+__pycache__/
+*.pyc
+*.hop
