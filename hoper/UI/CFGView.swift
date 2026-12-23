@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CoreText
 
 // Sugiyama 分层布局简化实现：
 // 1) BFS/最长路径分层（回边不参与层级提升，避免环无限增长）
@@ -302,17 +303,23 @@ struct CFGView: View {
         return hexAddr(unit.primaryAddress)
     }
 
-    private func nodeLines(_ unit: CFGUnit) -> [String] {
+    private func nodeLines(_ unit: CFGUnit, full: Bool = false) -> [String] {
         guard let doc = state.doc else { return [] }
+        let limit = full ? 1_000_000 : maxLinesPerNode
         var lines: [String] = []
+        var truncated = false
         for block in unit.blocks {
             if unit.isGroup {
+                if lines.count >= limit { truncated = true; break }
                 lines.append("— \(hexAddr(block.start)) —")
-                if lines.count >= maxLinesPerNode { break }
             }
             var address = block.start
             var guardCount = 0
-            while address < block.end && guardCount < 200 {
+            while address < block.end {
+                if lines.count >= limit || guardCount >= limit {
+                    truncated = true
+                    break
+                }
                 guardCount += 1
                 if let ins = doc.instruction(at: address) {
                     lines.append("\(hexAddrPadded(address, width: 8))  \(ins.text)")
@@ -321,14 +328,40 @@ struct CFGView: View {
                     lines.append("\(hexAddrPadded(address, width: 8))  …")
                     break
                 }
-                if lines.count >= maxLinesPerNode { break }
             }
-            if lines.count >= maxLinesPerNode {
-                lines.append("…")
-                break
-            }
+            if truncated { break }
+        }
+        if truncated {
+            lines.append(full ? "… [已截断：超过导出上限 \(limit) 行，剩余指令未全部显示]" : "…")
         }
         return lines
+    }
+
+    /// 为 PDF/SVG 导出生成无截断的完整布局（修复 SUB-GUI-01 / SUB-GUI-02）
+    private func fullExportLayout() -> (units: [CFGUnit], edges: [CFGEdge], size: CGSize) {
+        var exportUnits = units
+        var layerGroups: [Int: [Int]] = [:]
+        for i in exportUnits.indices {
+            let lineCount = max(1, nodeLines(exportUnits[i], full: true).count)
+            exportUnits[i].height = 38 + CGFloat(lineCount) * lineHeight + 14
+            layerGroups[exportUnits[i].layer, default: []].append(i)
+        }
+        var y: CGFloat = 50
+        var maxW: CGFloat = 800
+        for layer in layerGroups.keys.sorted() {
+            let indices = layerGroups[layer] ?? []
+            var layerH: CGFloat = 0
+            var x: CGFloat = 40
+            for idx in indices {
+                exportUnits[idx].x = x
+                exportUnits[idx].y = y
+                layerH = max(layerH, exportUnits[idx].height)
+                x += exportUnits[idx].width + hGap
+            }
+            maxW = max(maxW, x + 40)
+            y += layerH + vGap
+        }
+        return (exportUnits, edges, CGSize(width: maxW, height: max(600, y + 40)))
     }
 
     // MARK: 边几何
@@ -600,12 +633,29 @@ struct CFGView: View {
             return "#007aff"
         }
 
+        let layout = fullExportLayout()
+        let expUnits = layout.units
+        let expSize = layout.size
+        let unitMap = Dictionary(uniqueKeysWithValues: expUnits.map { ($0.id, $0) })
+        func expEdgePoints(_ edge: CFGEdge) -> (start: CGPoint, end: CGPoint, control: CGPoint)? {
+            guard let from = unitMap[edge.fromUnit], let to = unitMap[edge.toUnit] else { return nil }
+            let start = CGPoint(x: from.x + from.width / 2, y: from.y + from.height)
+            let end = CGPoint(x: to.x + to.width / 2, y: to.y)
+            if edge.isBackEdge {
+                let sideX = max(from.x + from.width, to.x + to.width) + 46
+                return (CGPoint(x: from.x + from.width, y: from.y + from.height / 2),
+                        CGPoint(x: to.x + to.width, y: to.y + to.height / 2),
+                        CGPoint(x: sideX, y: (from.y + to.y) / 2))
+            }
+            return (start, end, CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2))
+        }
+
         var svg = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        svg += "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(Int(canvasSize.width))\" height=\"\(Int(canvasSize.height))\" viewBox=\"0 0 \(Int(canvasSize.width)) \(Int(canvasSize.height))\">\n"
+        svg += "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(Int(expSize.width))\" height=\"\(Int(expSize.height))\" viewBox=\"0 0 \(Int(expSize.width)) \(Int(expSize.height))\">\n"
         svg += "<rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n"
-        svg += "<text x=\"16\" y=\"24\" font-family=\"monospace\" font-size=\"15\" font-weight=\"bold\">\(esc(proc.name))</text>\n"
-        for edge in edges {
-            guard let points = edgePoints(edge) else { continue }
+        svg += "<text x=\"16\" y=\"24\" font-family=\"monospace\" font-size=\"15\" font-weight=\"bold\" fill=\"#000000\">\(esc(proc.name))</text>\n"
+        for edge in layout.edges {
+            guard let points = expEdgePoints(edge) else { continue }
             let stroke = svgColor(edge.color)
             if edge.isBackEdge {
                 svg += "<path d=\"M \(points.start.x) \(points.start.y) C \(points.control.x) \(points.start.y), \(points.control.x) \(points.end.y), \(points.end.x) \(points.end.y)\" fill=\"none\" stroke=\"\(stroke)\" stroke-width=\"1.6\"/>\n"
@@ -615,11 +665,11 @@ struct CFGView: View {
             }
             svg += "<circle cx=\"\(points.end.x)\" cy=\"\(points.end.y)\" r=\"3\" fill=\"\(stroke)\"/>\n"
         }
-        for unit in units {
+        for unit in expUnits {
             svg += "<rect x=\"\(unit.x)\" y=\"\(unit.y)\" width=\"\(unit.width)\" height=\"\(unit.height)\" rx=\"7\" fill=\"#f5f5f7\" stroke=\"#8e8e93\"/>\n"
-            svg += "<text x=\"\(unit.x + 8)\" y=\"\(unit.y + 18)\" font-family=\"monospace\" font-size=\"12\" font-weight=\"bold\">\(esc(nodeTitle(unit)))</text>\n"
-            for (i, line) in nodeLines(unit).enumerated() {
-                svg += "<text x=\"\(unit.x + 8)\" y=\"\(unit.y + 38 + CGFloat(i) * lineHeight)\" font-family=\"monospace\" font-size=\"10.5\">\(esc(line))</text>\n"
+            svg += "<text x=\"\(unit.x + 8)\" y=\"\(unit.y + 18)\" font-family=\"monospace\" font-size=\"12\" font-weight=\"bold\" fill=\"#000000\">\(esc(nodeTitle(unit)))</text>\n"
+            for (i, line) in nodeLines(unit, full: true).enumerated() {
+                svg += "<text x=\"\(unit.x + 8)\" y=\"\(unit.y + 38 + CGFloat(i) * lineHeight)\" font-family=\"monospace\" font-size=\"10.5\" fill=\"#111111\">\(esc(line))</text>\n"
             }
         }
         svg += "</svg>\n"
@@ -638,22 +688,39 @@ struct CFGView: View {
         panel.nameFieldStringValue = "\(proc.name).pdf"
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
+        let layout = fullExportLayout()
+        let expUnits = layout.units
+        let expSize = layout.size
+        let unitMap = Dictionary(uniqueKeysWithValues: expUnits.map { ($0.id, $0) })
+        func expEdgePoints(_ edge: CFGEdge) -> (start: CGPoint, end: CGPoint, control: CGPoint)? {
+            guard let from = unitMap[edge.fromUnit], let to = unitMap[edge.toUnit] else { return nil }
+            let start = CGPoint(x: from.x + from.width / 2, y: from.y + from.height)
+            let end = CGPoint(x: to.x + to.width / 2, y: to.y)
+            if edge.isBackEdge {
+                let sideX = max(from.x + from.width, to.x + to.width) + 46
+                return (CGPoint(x: from.x + from.width, y: from.y + from.height / 2),
+                        CGPoint(x: to.x + to.width, y: to.y + to.height / 2),
+                        CGPoint(x: sideX, y: (from.y + to.y) / 2))
+            }
+            return (start, end, CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2))
+        }
+
         let data = NSMutableData()
         guard let consumer = CGDataConsumer(data: data as CFMutableData) else {
             state.log("导出 PDF 失败：无法创建数据消费者")
             return
         }
-        var mediaBox = CGRect(origin: .zero, size: canvasSize)
+        var mediaBox = CGRect(origin: .zero, size: expSize)
         guard let context = CGContext(consumer: consumer, mediaBox: &mediaBox, nil) else {
             state.log("导出 PDF 失败：无法创建 PDF 上下文")
             return
         }
         context.beginPDFPage(nil)
         // 翻转坐标系为左上原点
-        context.translateBy(x: 0, y: canvasSize.height)
+        context.translateBy(x: 0, y: expSize.height)
         context.scaleBy(x: 1, y: -1)
-        context.setFillColor(NSColor.white.cgColor)
-        context.fill(CGRect(origin: .zero, size: canvasSize))
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(origin: .zero, size: expSize))
 
         func nsColor(_ color: Color) -> NSColor {
             if color == .green { return .systemGreen }
@@ -661,9 +728,30 @@ struct CFGView: View {
             if color == .orange { return .systemOrange }
             return .systemBlue
         }
+        // CoreText 直接绘制到 CGContext（不依赖 NSGraphicsContext.current，确保 PDF 包含真实可提取文本，修复 SUB-GUI-01）
+        func drawPDFText(_ text: String, at point: CGPoint, font: CTFont) {
+            context.saveGState()
+            context.translateBy(x: point.x, y: point.y)
+            context.scaleBy(x: 1, y: -1)
+            context.textMatrix = .identity
+            context.textPosition = .zero
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: CGColor(red: 0, green: 0, blue: 0, alpha: 1),
+            ]
+            let ctLine = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+            CTLineDraw(ctLine, context)
+            context.restoreGState()
+        }
+
+        let headerFont = CTFontCreateWithName("Menlo-Bold" as CFString, 15, nil)
+        let titleFont = CTFontCreateWithName("Menlo-Bold" as CFString, 12, nil)
+        let bodyFont = CTFontCreateWithName("Menlo-Regular" as CFString, 10.5, nil)
+        drawPDFText(proc.name, at: CGPoint(x: 16, y: 24), font: headerFont)
+
         // 边
-        for edge in edges {
-            guard let points = edgePoints(edge) else { continue }
+        for edge in layout.edges {
+            guard let points = expEdgePoints(edge) else { continue }
             context.setStrokeColor(nsColor(edge.color).cgColor)
             context.setLineWidth(1.6)
             context.beginPath()
@@ -682,36 +770,23 @@ struct CFGView: View {
             context.setFillColor(nsColor(edge.color).cgColor)
             context.fillEllipse(in: CGRect(x: points.end.x - 3, y: points.end.y - 3, width: 6, height: 6))
         }
-        // 节点
-        let titleFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .bold)
-        let bodyFont = NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular)
-        for unit in units {
+        // 节点与完整指令文本
+        for unit in expUnits {
             let rect = CGRect(x: unit.x, y: unit.y, width: unit.width, height: unit.height)
             let path = CGPath(roundedRect: rect, cornerWidth: 7, cornerHeight: 7, transform: nil)
-            context.setFillColor(NSColor(calibratedWhite: 0.96, alpha: 1).cgColor)
+            context.setFillColor(CGColor(red: 0.96, green: 0.96, blue: 0.97, alpha: 1))
             context.addPath(path)
             context.fillPath()
-            context.setStrokeColor(NSColor.gray.cgColor)
+            context.setStrokeColor(CGColor(red: 0.55, green: 0.55, blue: 0.58, alpha: 1))
             context.setLineWidth(1)
             context.addPath(path)
             context.strokePath()
 
-            // 文本在翻转坐标系中需逐行翻转绘制
-            func drawText(_ text: String, at point: CGPoint, font: NSFont) {
-                context.saveGState()
-                context.translateBy(x: point.x, y: point.y)
-                context.scaleBy(x: 1, y: -1)
-                let attributed = NSAttributedString(
-                    string: text,
-                    attributes: [.font: font, .foregroundColor: NSColor.black])
-                attributed.draw(at: .zero)
-                context.restoreGState()
-            }
-            drawText(nodeTitle(unit), at: CGPoint(x: unit.x + 8, y: unit.y + 20), font: titleFont)
-            for (i, line) in nodeLines(unit).enumerated() {
-                drawText(line,
-                         at: CGPoint(x: unit.x + 8, y: unit.y + 40 + CGFloat(i) * lineHeight),
-                         font: bodyFont)
+            drawPDFText(nodeTitle(unit), at: CGPoint(x: unit.x + 8, y: unit.y + 18), font: titleFont)
+            for (i, line) in nodeLines(unit, full: true).enumerated() {
+                drawPDFText(line,
+                            at: CGPoint(x: unit.x + 8, y: unit.y + 38 + CGFloat(i) * lineHeight),
+                            font: bodyFont)
             }
         }
         context.endPDFPage()

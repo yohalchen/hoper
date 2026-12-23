@@ -2,22 +2,47 @@
 
 <img src="hoper/AppIcon.iconset/icon_512x512.png" width="112" alt="hoper 图标">
 
-hoper 是面向 Apple Silicon Mac 的自主实现的原生二进制分析 IDE，使用 Swift、SwiftUI 和 AppKit，提供简体中文界面。
+**为 Apple Silicon Mac 设计的原生程序结构阅读与学习工具。**
 
-**官方网站：[yohal.cn/hoper](https://yohal.cn/hoper)** · **MIT License**
+hoper 使用 Swift、SwiftUI 和 AppKit 实现，提供简体中文界面。它将文件结构、代码视图、可保存的项目与分析笔记集中在同一个工作区，适合学习程序结构、调试自己的项目，以及经授权的静态检查。
 
-## 功能
+[官方网站](https://yohal.cn/hoper) · [MIT License](LICENSE)
 
-- Mach-O、FAT、ELF、PE、AR、RAW 及部分 dyld shared cache 加载。
-- ARM64、ARM/Thumb、x86/x86_64、PowerPC 基础解码、常用指令汇编。
-- 汇编、控制流图（CFG）、伪代码和十六进制视图，交叉引用、字符串、符号、基础 Objective-C / Swift 元数据。
-- 文档数据库、差异分析、支持的补丁与导出、LLDB 调试、Python 脚本、CLI、STDIO MCP、实验性 C 插件接口。
+## 已公开功能
 
-当前为早期版本，反编译器、加载器与指令覆盖均有限，并非完整商业级实现。详见 [CODEMAP.md](CODEMAP.md) 的简化项。仅分析拥有或获准分析的程序与数据。插件、脚本及调试目标需要来自可信来源；插件尚无隔离沙箱。
+| 模块 | 说明 |
+| --- | --- |
+| 文件加载 | 支持 Mach-O、FAT、ELF、PE、AR、RAW 等常见文件格式和部分 dyld shared cache，具体识别能力因平台和格式而异。 |
+| 工作区 | 原生 macOS 界面，包含侧栏、检查器、搜索、导航与命令面板。 |
+| 代码与数据视图 | 汇编、控制流图（CFG）、参考伪代码与十六进制视图；提供字符串、符号和交叉引用导航。 |
+| 文件信息 | 查看段、节、地址范围和基础 Objective-C / Swift 元数据信息；结果为已支持项目的摘要，不代表完整原始结构。 |
+| 项目管理 | 使用本地项目数据库保存工作进度、注释和标记；支持重新打开项目。 |
+| 图形导出 | 控制流图可导出 PDF / SVG。PDF 使用可选择的文本渲染；长节点导出时不再采用屏幕预览的固定行数，达到限制会明确提示。 |
+| 本地开发 | 源码可本机构建、自测。实验性接口的覆盖范围、正确性和兼容性仍有限。 |
+
+### 近期公开更新
+
+- 改善 PDF 控制流图导出的文字可见性与可提取性。
+- 改善 SVG 长节点的排版与内容完整性；明确显示截断，而不是无提示省略。
+- 常规构建先通过编译与自测，再覆盖可重新构建的旧输出，不再积累重复的旧版构建包。
+
+### 本地开发进展
+
+本地开发版正在继续验证独立工作区、最近文件、资料预览、文本导出、普通文件元数据显示与结果可信度提示。**这些是本地开发进展，不代表此公开分支已同步全部实验性改动。** 本地 Build 3 的验收结果不等同于这个公开源码分支的功能认证。
+
+## 使用边界与质量说明
+
+- hoper 是早期独立项目，不是商业级反编译器，也不保证任意程序的完整语义恢复。
+- 伪代码仅供理解和人工检查；未知类型、外部依赖、编译器优化和平台差异可能使输出不完整或不正确，不应直接执行或作为安全结论。
+- 仅用于自己的程序、开源学习材料或明确获准检查的文件。请尊重第三方许可证、隐私与安全边界。
+- 实验性接口和插件尚不具备充分的隔离与兼容性保障；不要使用来源不明的插件、脚本或项目文件。
+- 公开仓库不含个人签名凭据、私有项目、第三方应用样本、测试缓存或本机数据。
+
+更多项目结构信息见 [CODEMAP.md](CODEMAP.md)。
 
 ## 自行构建
 
-要求 macOS 14+、Apple Silicon（arm64）、Xcode 或命令行开发工具。Python 脚本功能依赖系统可用的 Python 3。
+要求 macOS 14+、Apple Silicon（arm64）、Xcode 或命令行开发工具。可选的本地脚本功能依赖 Python 3。
 
 ```bash
 git clone https://github.com/yohalchen/hoper.git
@@ -26,10 +51,10 @@ bash build.command
 open build/hoper.app
 ```
 
-默认本机 ad-hoc 签名，适用于自行编译测试；本脚本不会修改信任设置、移除隔离标记、安装证书或覆盖已安装应用。可用自己的代码签名身份：`CODE_SIGN_IDENTITY="你的证书名称" bash build.command`。源码发布不包含经 Apple 公证的二进制安装包。
+构建产物保存在 `build/hoper.app`，默认使用本地 ad-hoc 签名供自行测试；不修改系统信任设置、不移除隔离标记、不安装证书、不自动覆盖已安装应用。若使用自己的开发签名，可设置 `CODE_SIGN_IDENTITY`。
 
-输出位于 `build/hoper.app`，应用及 CLI/MCP 都经过本机编译。自测可用 `build/hoper.app/Contents/MacOS/hoper --self-test`，CLI：`build/hoper.app/Contents/MacOS/hoper-cli --version`。
+当前公开源码没有附带经过 Apple 公证的二进制安装包。
 
-## License
+## 许可证
 
-MIT，详见 [LICENSE](LICENSE)。独立项目，与其他商业逆向工程软件及其开发商无隶属关系。
+本项目使用 MIT 许可证，详见 [LICENSE](LICENSE)。hoper 是独立开发项目，与其他商业逆向工程软件及其开发商无隶属关系。

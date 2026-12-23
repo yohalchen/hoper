@@ -34,10 +34,7 @@ codesign --verify --deep --strict "$APP"
 "$APP/Contents/MacOS/hoper-cli" --version
 mcp_out=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' | "$APP/Contents/MacOS/hoper-mcp")
 printf '%s' "$mcp_out" | grep -q '"tools"'
-# Keep the old build output instead of deleting it.
-if [[ -e "$PWD/build/hoper.app" ]]; then
-  backup=$(mktemp -d "$PWD/build/previous.XXXXXX")
-  mv "$PWD/build/hoper.app" "$backup/"
-fi
+# Replace only the reproducible build artifact after the new app passes its checks.
+rm -rf "$PWD/build/hoper.app"
 mv "$APP" "$PWD/build/hoper.app"
 echo "Built and verified: $PWD/build/hoper.app"
