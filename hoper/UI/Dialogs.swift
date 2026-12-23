@@ -2474,45 +2474,96 @@ struct HoperAboutContent: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text("关于 Hoper")
-                        .font(.title2.bold())
-                    Text("版本 \(version) (\(build))")
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Text("原生 macOS 二进制查看与静态分析工具。分析结果仅供参考，类型、控制流和反编译语义仍需独立验证。")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 64, height: 64)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("关于 Hoper")
+                            .font(.title2.weight(.semibold))
+                        Text("版本 \(version) (\(build))")
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Section("应用信息") {
-                LabeledContent("开发者", value: "YOHAL CHEN")
-                LabeledContent("Bundle ID") {
-                    Text(bundleID).font(.system(.body, design: .monospaced))
+                Text("原生 macOS 二进制查看与静态分析工具。分析结果仅供参考，需独立验证。")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("应用信息")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    VStack(spacing: 0) {
+                        infoRow("开发者", "YOHAL CHEN")
+                        Divider()
+                        infoRow("Bundle ID", bundleID, monospaced: true)
+                        Divider()
+                        infoRow("系统要求", "macOS 14+")
+                        Divider()
+                        infoRow("开源协议", "MIT")
+                    }
+                    .padding(.horizontal, 14)
+                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("链接与支持")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        aboutLink("官网", icon: "globe", url: "https://yohal.cn/hoper")
+                        aboutLink("联系邮箱", icon: "envelope", url: "mailto:7796050@gmail.com")
+                        aboutLink("GitHub", icon: "chevron.left.forwardslash.chevron.right", url: "https://github.com/yohalchen/hoper")
+                        aboutLink("MIT 协议", icon: "doc.text", url: "https://github.com/yohalchen/hoper/blob/main/LICENSE")
+                    }
+                    Text("yohal.cn/hoper   ·   7796050@gmail.com")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
-                LabeledContent("系统要求", value: "macOS 14 或更高版本")
-                LabeledContent("开源协议", value: "MIT")
             }
-            Section("官方网站与支持") {
-                LabeledContent("官方网站") {
-                    Link("yohal.cn/hoper", destination: URL(string: "https://yohal.cn/hoper")!)
-                }
-                LabeledContent("联系邮箱") {
-                    Link("7796050@gmail.com", destination: URL(string: "mailto:7796050@gmail.com")!)
-                }
-                LabeledContent("GitHub") {
-                    Link("yohalchen/hoper", destination: URL(string: "https://github.com/yohalchen/hoper")!)
-                }
-                LabeledContent("协议全文") {
-                    Link("查看开源协议", destination: URL(string: "https://github.com/yohalchen/hoper/blob/main/LICENSE")!)
-                }
-            }
+            .frame(maxWidth: 520, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 22)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
-        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func infoRow(_ label: String, _ value: String, monospaced: Bool = false) -> some View {
+        HStack(spacing: 16) {
+            Text(label)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(monospaced ? .system(.body, design: .monospaced) : .body)
+                .textSelection(.enabled)
+        }
+        .font(.callout)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func aboutLink(_ title: String, icon: String, url: String) -> some View {
+        Link(destination: URL(string: url)!) {
+            Label(title, systemImage: icon)
+                .font(.callout)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 3)
+        }
+        .buttonStyle(.bordered)
+        .help(url)
     }
 }
 
