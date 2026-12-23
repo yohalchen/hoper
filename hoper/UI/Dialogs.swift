@@ -1523,6 +1523,8 @@ struct PreferencesContentView: View {
                 .tabItem { Label("快捷键", systemImage: "keyboard") }
             pluginsTab
                 .tabItem { Label("插件", systemImage: "puzzlepiece.extension") }
+            HoperAboutContent()
+                .tabItem { Label("关于", systemImage: "info.circle") }
         }
         .padding(12)
         .onAppear { plugins = PluginHost.scan() }
@@ -2460,42 +2462,75 @@ struct ProduceExecutableView: View {
 
 // MARK: - 关于
 
-struct AboutView: View {
-    @EnvironmentObject var state: AppState
-    @State private var pluginCount: Int = 0
+struct HoperAboutContent: View {
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+    }
+    private var build: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+    }
+    private var bundleID: String {
+        Bundle.main.bundleIdentifier ?? "—"
+    }
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "cpu")
-                .font(.system(size: 52))
-                .foregroundColor(.accentColor)
-            Text("hoper")
-                .font(.largeTitle.bold())
-            Text("macOS 原生逆向工程 IDE")
-                .foregroundColor(.secondary)
-            VStack(spacing: 4) {
-                Text("版本 1.0.0")
-                Text("Bundle ID：com.local.hoper")
-                    .font(.caption.monospaced())
-                Link("官方网站 · yohal.cn/hoper", destination: URL(string: "https://yohal.cn/hoper")!)
-                    .font(.caption)
-                Text("Swift 5 · macOS 14+ · SwiftUI + AppKit · 无第三方依赖")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Text("支持 Mach-O / FAT / ELF / PE / AR / RAW / dyld 共享缓存，ARM64 / ARM / Thumb / x86 / x86_64 / PowerPC")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                Text("已发现插件 \(pluginCount) 个 · 脚本目录 ~/Library/Application Support/hoper/Scripts")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("关于 Hoper")
+                        .font(.title2.bold())
+                    Text("版本 \(version) (\(build))")
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text("原生 macOS 二进制查看与静态分析工具。分析结果仅供参考，类型、控制流和反编译语义仍需独立验证。")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button("关闭") { state.sheet = nil }
-                .keyboardShortcut(.defaultAction)
+            Section("应用信息") {
+                LabeledContent("开发者", value: "YOHAL CHEN")
+                LabeledContent("Bundle ID") {
+                    Text(bundleID).font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                LabeledContent("系统要求", value: "macOS 14 或更高版本")
+                LabeledContent("开源协议", value: "MIT")
+            }
+            Section("官方网站与支持") {
+                LabeledContent("官方网站") {
+                    Link("yohal.cn/hoper", destination: URL(string: "https://yohal.cn/hoper")!)
+                }
+                LabeledContent("联系邮箱") {
+                    Link("7796050@gmail.com", destination: URL(string: "mailto:7796050@gmail.com")!)
+                }
+                LabeledContent("GitHub") {
+                    Link("yohalchen/hoper", destination: URL(string: "https://github.com/yohalchen/hoper")!)
+                }
+                LabeledContent("协议全文") {
+                    Link("查看开源协议", destination: URL(string: "https://github.com/yohalchen/hoper/blob/main/LICENSE")!)
+                }
+            }
         }
-        .padding(24)
-        .frame(width: 480)
-        .onAppear { pluginCount = PluginHost.scan().count }
+        .padding()
+    }
+}
+
+struct AboutView: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HoperAboutContent()
+            Divider()
+            HStack {
+                Spacer()
+                Button("关闭") { state.sheet = nil }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+        }
+        .frame(width: 540, height: 480)
     }
 }
 
